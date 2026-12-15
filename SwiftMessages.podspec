@@ -1,11 +1,11 @@
 Pod::Spec.new do |spec|
     spec.name             = 'SwiftMessages'
-    spec.version          = '10.0.2'
+    spec.version          = '10.1.0'
     spec.license          = { :type => 'MIT' }
-    spec.homepage         = 'https://github.com/SwiftKickMobile/SwiftMessages'
+    spec.homepage         = 'https://github.com/yoofcat/SwiftMessages'
     spec.authors          = { 'Timothy Moose' => 'tim@swiftkickmobile.com' }
     spec.summary          = 'A very flexible message bar for iOS written in Swift.'
-    spec.source           = {:git => 'https://github.com/SwiftKickMobile/SwiftMessages.git', :tag => spec.version}
+    spec.source           = {:git => 'https://github.com/yoofcat/SwiftMessages.git', :tag => spec.version}
     spec.platform         = :ios, '13.0'
     spec.swift_version    = '5.0'
     spec.ios.deployment_target = '13.0'

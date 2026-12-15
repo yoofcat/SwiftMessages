@@ -1,6 +1,12 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## 10.1.0
+
+* Use UIKit Liquid Glass for the five bundled message layouts on iOS 26 and later.
+* Add `MessageSurfaceView` for custom messages and use an opaque system background when Reduce Transparency is enabled.
+* Keep the original appearance on older iOS versions and allow callers to select `MessageView.BackgroundStyle.classic` or supply a custom palette.
+
 ## 10.0.2
 
 ### Features

@@ -39,7 +39,7 @@ Add `https://github.com/yoofcat/SwiftMessages.git` as a package dependency in Xc
 Add the following line to your Podfile:
 
 ````ruby
-pod 'SwiftMessages'
+pod 'SwiftMessages', :git => 'https://github.com/yoofcat/SwiftMessages.git', :tag => '10.1.0'
 ````
 
 ### Carthage
@@ -47,7 +47,7 @@ pod 'SwiftMessages'
 Add the following line to your Cartfile:
 
 ````ruby
-github "SwiftKickMobile/SwiftMessages"
+github "yoofcat/SwiftMessages" == 10.1.0
 ````
 
 If the Carthage build fails, [try using the script](https://github.com/Carthage/Carthage/issues/3019).
