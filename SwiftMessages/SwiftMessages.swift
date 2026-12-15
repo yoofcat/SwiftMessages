@@ -855,6 +855,9 @@ extension SwiftMessages {
         #else
         guard let view = arrayOfViews.flatMap( { $0 as? T} ).first else { throw SwiftMessagesError.cannotLoadViewFromNib(nibName: name) }
         #endif
+        if resolvedBundle == Bundle.sm_frameworkBundle(), let layout = MessageView.Layout(rawValue: name) {
+            (view as? MessageView)?.prepareBundledLayout(layout)
+        }
         return view
     }
 }

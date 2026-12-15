@@ -11,6 +11,104 @@ import UIKit
 /*
  */
 open class MessageView: BaseView, Identifiable, AccessibleMessage, HapticMessage {
+    public enum BackgroundStyle {
+        /// Uses Liquid Glass for bundled layouts when available.
+        case automatic
+        /// Uses the original background and theme colors.
+        case classic
+    }
+
+    public var backgroundStyle: BackgroundStyle = .automatic {
+        didSet { updateBackgroundAppearance() }
+    }
+
+    private struct Palette {
+        let background: UIColor
+        let foreground: UIColor
+        let semanticAccent: UIColor?
+    }
+
+    private var bundledLayout: Layout?
+    private var nibBackgroundColor: UIColor?
+    private var palette: Palette?
+    private(set) var messageSurface: MessageSurfaceView?
+
+    func prepareBundledLayout(_ layout: Layout) {
+        bundledLayout = layout
+        nibBackgroundColor = backgroundView.backgroundColor
+        updateBackgroundAppearance()
+    }
+
+    private func updateBackgroundAppearance() {
+        let background = backgroundView ?? self
+        let usesGlass = bundledLayout != nil && backgroundStyle == .automatic
+            && MessageSurfaceView.supportsLiquidGlass && (palette == nil || palette?.semanticAccent != nil)
+        if usesGlass {
+            let surface = messageSurface ?? installMessageSurface(in: background)
+            surface.glassTint = palette?.semanticAccent?.withAlphaComponent(0.14)
+            background.backgroundColor = .clear
+            let accent = palette?.semanticAccent ?? .label
+            titleLabel?.textColor = .label
+            bodyLabel?.textColor = .label
+            iconLabel?.textColor = accent
+            iconImageView?.tintColor = accent
+            styleButton(background: .tertiarySystemFill, tint: .label, radius: 10)
+            return
+        }
+
+        let hadSurface = messageSurface != nil
+        if let surface = messageSurface {
+            (surface.superview as? CornerRoundingView)?.messageSurface = nil
+            surface.removeFromSuperview()
+            messageSurface = nil
+        }
+        if let palette = palette {
+            background.backgroundColor = palette.background
+            titleLabel?.textColor = palette.foreground
+            bodyLabel?.textColor = palette.foreground
+            iconLabel?.textColor = palette.foreground
+            iconImageView?.tintColor = palette.foreground
+            styleButton(background: palette.foreground, tint: palette.background, radius: 5)
+        } else if hadSurface {
+            background.backgroundColor = nibBackgroundColor
+            titleLabel?.textColor = .black
+            bodyLabel?.textColor = .black
+            iconLabel?.textColor = .black
+            iconImageView?.tintColor = nil
+            button?.backgroundColor = .clear
+            button?.tintColor = nil
+            button?.layer.cornerRadius = 0
+            button?.contentEdgeInsets = .zero
+        }
+    }
+
+    private func installMessageSurface(in background: UIView) -> MessageSurfaceView {
+        let surface = MessageSurfaceView()
+        surface.frame = background.bounds
+        surface.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        surface.isUserInteractionEnabled = false
+        background.insertSubview(surface, at: 0)
+        (background as? CornerRoundingView)?.messageSurface = surface
+        messageSurface = surface
+
+        titleLabel?.adjustsFontForContentSizeCategory = true
+        titleLabel?.numberOfLines = 0
+        bodyLabel?.adjustsFontForContentSizeCategory = true
+        button?.titleLabel?.adjustsFontForContentSizeCategory = true
+        if bundledLayout == .statusLine {
+            bodyLabel?.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12, weight: .semibold))
+            bodyLabel?.numberOfLines = 0
+            bodyLabel?.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
+        return surface
+    }
+
+    private func styleButton(background: UIColor, tint: UIColor, radius: CGFloat) {
+        button?.backgroundColor = background
+        button?.tintColor = tint
+        button?.contentEdgeInsets = UIEdgeInsets(top: 7, left: 7, bottom: 7, right: 7)
+        button?.layer.cornerRadius = radius
+    }
 
     /*
      MARK: - Haptic feedback
@@ -261,6 +359,7 @@ extension MessageView {
         let iconImage = iconStyle.image(theme: theme)
         let backgroundColor: UIColor
         let foregroundColor: UIColor
+        let semanticAccent: UIColor
         let defaultBackgroundColor: UIColor
         switch theme {
         case .info:
@@ -293,6 +392,7 @@ extension MessageView {
                 }
             }
             foregroundColor = .label
+            semanticAccent = .systemBlue
         case .success:
             backgroundColor = UIColor {
                 switch $0.userInterfaceStyle {
@@ -303,6 +403,7 @@ extension MessageView {
                 }
             }
             foregroundColor = .white
+            semanticAccent = .systemGreen
         case .warning:
             backgroundColor = UIColor {
                 switch $0.userInterfaceStyle {
@@ -313,6 +414,7 @@ extension MessageView {
                 }
             }
             foregroundColor = .white
+            semanticAccent = .systemOrange
         case .error:
             backgroundColor = UIColor {
                 switch $0.userInterfaceStyle {
@@ -323,8 +425,11 @@ extension MessageView {
                 }
             }
             foregroundColor = .white
+            semanticAccent = .systemRed
         }
-        configureTheme(backgroundColor: backgroundColor, foregroundColor: foregroundColor, iconImage: iconImage)
+        palette = Palette(background: backgroundColor, foreground: foregroundColor, semanticAccent: semanticAccent)
+        updateBackgroundAppearance()
+        configureThemeIcon(image: iconImage, text: nil)
     }
     
     /**
@@ -336,18 +441,14 @@ extension MessageView {
      - Parameter foregroundColor: The foreground color to use.
      */
     public func configureTheme(backgroundColor: UIColor, foregroundColor: UIColor, iconImage: UIImage? = nil, iconText: String? = nil) {
-        iconImageView?.image = iconImage
-        iconLabel?.text = iconText
-        iconImageView?.tintColor = foregroundColor
-        let backgroundView = self.backgroundView ?? self
-        backgroundView.backgroundColor = backgroundColor
-        iconLabel?.textColor = foregroundColor
-        titleLabel?.textColor = foregroundColor
-        bodyLabel?.textColor = foregroundColor
-        button?.backgroundColor = foregroundColor
-        button?.tintColor = backgroundColor
-        button?.contentEdgeInsets = UIEdgeInsets(top: 7.0, left: 7.0, bottom: 7.0, right: 7.0)
-        button?.layer.cornerRadius = 5.0
+        palette = Palette(background: backgroundColor, foreground: foregroundColor, semanticAccent: nil)
+        updateBackgroundAppearance()
+        configureThemeIcon(image: iconImage, text: iconText)
+    }
+
+    private func configureThemeIcon(image: UIImage?, text: String?) {
+        iconImageView?.image = image
+        iconLabel?.text = text
         iconImageView?.isHidden = iconImageView?.image == nil
         iconLabel?.isHidden = iconLabel?.text == nil
     }

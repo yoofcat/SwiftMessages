@@ -32,7 +32,7 @@ In addition to the numerous configuration options, SwiftMessages provides severa
 
 ### Swift Package Manager
 
-Go to `File | Swift Packages | Add Package Dependency...` in Xcode and search for "SwiftMessages". If multiple results are found, select the one owned by SwiftKick Mobile.
+Add `https://github.com/yoofcat/SwiftMessages.git` as a package dependency in Xcode to use the Yoofcat fork. The fork is based on [SwiftKickMobile/SwiftMessages](https://github.com/SwiftKickMobile/SwiftMessages).
 
 ### CocoaPods
 
@@ -67,6 +67,10 @@ If the Carthage build fails, [try using the script](https://github.com/Carthage/
 ````swift
 SwiftMessages.show(view: myView)
 ````
+
+On iOS 26 and later, the five bundled `MessageView` layouts use system Liquid Glass by default. Reduced transparency uses an opaque system background. Older iOS versions continue to use the original appearance. Set `view.backgroundStyle = .classic` for the original backgrounds, including when styling `backgroundView` directly. Explicit colors passed to `configureTheme(backgroundColor:foregroundColor:...)` also use the classic background.
+
+For a custom message, use `MessageSurfaceView(cornerRadius:fallbackEffect:)` as its background and install your controls in `contentView`.
 
 Although you can show any instance of `UIView`, SwiftMessages provides a `MessageView` class
 and assortment of nib-based layouts that should handle most cases:

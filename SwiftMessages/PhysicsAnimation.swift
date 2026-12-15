@@ -49,11 +49,12 @@ public class PhysicsAnimation: NSObject, Animator {
 
     public func hide(context: AnimationContext, completion: @escaping AnimationCompletion) {
         NotificationCenter.default.removeObserver(self)
-        if panHandler.isOffScreen {
-            context.messageView.alpha = 0
-            panHandler.state?.stop()
-        }
         let view = context.messageView
+        let hasSurface = (view as? MessageView)?.messageSurface != nil
+        if panHandler.isOffScreen {
+            panHandler.state?.stop()
+            if !hasSurface { view.alpha = 0 }
+        }
         self.context = context
         CATransaction.begin()
         CATransaction.setCompletionBlock {
@@ -66,17 +67,10 @@ public class PhysicsAnimation: NSObject, Animator {
             delay: 0,
             options: [.beginFromCurrentState, .curveEaseIn, .allowUserInteraction], 
             animations: {
-                view.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+                let scale: CGFloat = hasSurface ? 0.01 : 0.8
+                view.transform = CGAffineTransform(scaleX: scale, y: scale)
+                if !hasSurface { view.alpha = 0 }
             }, 
-            completion: nil
-        )
-        UIView.animate(
-            withDuration: hideDuration,
-            delay: 0,
-            options: [.beginFromCurrentState, .curveEaseIn, .allowUserInteraction],
-            animations: {
-                view.alpha = 0
-            },
             completion: nil
         )
         CATransaction.commit()
@@ -134,7 +128,8 @@ public class PhysicsAnimation: NSObject, Animator {
 
     func showAnimation(context: AnimationContext, completion: @escaping AnimationCompletion) {
         let view = context.messageView
-        view.alpha = 0.25
+        let hasSurface = (view as? MessageView)?.messageSurface != nil
+        if !hasSurface { view.alpha = 0.25 }
         view.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
         CATransaction.begin()
         CATransaction.setCompletionBlock {
@@ -143,9 +138,11 @@ public class PhysicsAnimation: NSObject, Animator {
         UIView.animate(withDuration: showDuration, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0, options: [.beginFromCurrentState, .curveLinear, .allowUserInteraction], animations: {
             view.transform = CGAffineTransform.identity
         }, completion: nil)
-        UIView.animate(withDuration: 0.3 * showDuration, delay: 0, options: [.beginFromCurrentState, .curveLinear, .allowUserInteraction], animations: {
-            view.alpha = 1
-        }, completion: nil)
+        if !hasSurface {
+            UIView.animate(withDuration: 0.3 * showDuration, delay: 0, options: [.beginFromCurrentState, .curveLinear, .allowUserInteraction], animations: {
+                view.alpha = 1
+            }, completion: nil)
+        }
         CATransaction.commit()
     }
 

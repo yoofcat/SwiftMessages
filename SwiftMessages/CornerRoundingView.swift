@@ -52,12 +52,23 @@ open class CornerRoundingView: UIView {
 
     private let shapeLayer = CAShapeLayer()
 
+    weak var messageSurface: MessageSurfaceView? {
+        didSet {
+            layer.mask = messageSurface == nil ? shapeLayer : nil
+            updateMaskPath()
+        }
+    }
+
     override open func layoutSubviews() {
         super.layoutSubviews()
         updateMaskPath()
     }
 
     private func updateMaskPath() {
+        if let messageSurface = messageSurface {
+            messageSurface.updateCorners(radius: cornerRadius, roundedCorners: roundedCorners)
+            return
+        }
         let newPath = UIBezierPath(roundedRect: layer.bounds, byRoundingCorners: roundedCorners, cornerRadii: cornerRadii).cgPath
         // Update the `shapeLayer's` path with animation if we detect our `layer's` size is being animated.
         // This is a workaround needed for smooth rotation animations.

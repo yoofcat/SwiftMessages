@@ -6,31 +6,99 @@
 //  Copyright © 2016 SwiftKick Mobile LLC. All rights reserved.
 //
 
+import UIKit
 import XCTest
 @testable import SwiftMessages
 
 class SwiftMessagesTests: XCTestCase {
-    
-    override func setUp() {
-        super.setUp()
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-    }
-    
-    override func tearDown() {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-        super.tearDown()
-    }
-    
-    func testExample() {
-        // This is an example of a functional test case.
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-    }
-    
-    func testPerformanceExample() {
-        // This is an example of a performance test case.
-        self.measure {
-            // Put the code you want to measure the time of here.
+    @MainActor
+    func testBuiltInLayoutsUseOneGlassSurfaceWhenAvailable() throws {
+        let layouts: [MessageView.Layout] = [.messageView, .cardView, .tabView, .statusLine, .centeredView]
+        for layout in layouts {
+            let message: MessageView = .viewFromNib(layout: layout)
+            message.configureTheme(.success)
+            if MessageSurfaceView.supportsLiquidGlass {
+                let surface = try XCTUnwrap(message.messageSurface, "\(layout)")
+                XCTAssertTrue(surface.superview === message.backgroundView)
+                XCTAssertEqual(message.backgroundView.subviews.compactMap { $0 as? MessageSurfaceView }, [surface])
+                XCTAssertFalse(surface.isUserInteractionEnabled)
+                XCTAssertEqual(message.bodyLabel?.textColor, .label)
+                XCTAssertEqual(surface.glassTint, UIColor.systemGreen.withAlphaComponent(0.14))
+                if let button = message.button {
+                    let actions = button.actions(forTarget: message, forControlEvent: .touchUpInside) ?? []
+                    XCTAssertTrue(actions.contains(NSStringFromSelector(#selector(MessageView.buttonTapped(_:)))))
+                    var tapped = false
+                    message.buttonTapHandler = { _ in tapped = true }
+                    message.buttonTapped(button)
+                    XCTAssertTrue(tapped)
+                }
+            } else {
+                XCTAssertNil(message.messageSurface)
+                XCTAssertNotNil(message.backgroundView.backgroundColor)
+            }
         }
     }
-    
+
+    @MainActor
+    func testClassicAndCustomColorsCanReplaceTheGlassSurface() {
+        let message: MessageView = .viewFromNib(layout: .cardView)
+        let background = message.backgroundView as? CornerRoundingView
+        message.configureTheme(.warning)
+        message.backgroundStyle = .classic
+        XCTAssertNil(message.messageSurface)
+        XCTAssertEqual(message.titleLabel?.textColor, .white)
+        XCTAssertNotNil(background?.layer.mask)
+
+        message.backgroundStyle = .automatic
+        XCTAssertEqual(message.messageSurface != nil, MessageSurfaceView.supportsLiquidGlass)
+        message.configureTheme(backgroundColor: .purple, foregroundColor: .yellow, iconText: "!")
+        XCTAssertNil(message.messageSurface)
+        XCTAssertEqual(background?.backgroundColor, .purple)
+        XCTAssertEqual(message.titleLabel?.textColor, .yellow)
+        XCTAssertNotNil(background?.layer.mask)
+
+        message.configureTheme(.error)
+        XCTAssertEqual(message.messageSurface != nil, MessageSurfaceView.supportsLiquidGlass)
+        if MessageSurfaceView.supportsLiquidGlass { XCTAssertNil(background?.layer.mask) }
+    }
+
+    @MainActor
+    func testTabCornersFollowThePresentationEdge() throws {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            let message: MessageView = .viewFromNib(layout: .tabView)
+            let surface = try XCTUnwrap(message.messageSurface)
+            let background = try XCTUnwrap(message.backgroundView as? CornerRoundingView)
+            let radius = UICornerRadius.fixed(Double(background.cornerRadius))
+            let container = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 600))
+            for style in [TopBottomAnimationStyle.top, .bottom] {
+                let animation = TopBottomAnimation(style: style)
+                animation.install(context: AnimationContext(messageView: message, containerView: container, safeZoneConflicts: [], interactiveHide: true))
+                let top = style == .top ? UICornerRadius.fixed(0) : radius
+                let bottom = style == .bottom ? UICornerRadius.fixed(0) : radius
+                let expected = UICornerConfiguration.corners(topLeftRadius: top, topRightRadius: top, bottomLeftRadius: bottom, bottomRightRadius: bottom)
+                XCTAssertEqual(surface.cornerConfiguration, expected)
+                XCTAssertTrue(background.gestureRecognizers?.contains(animation.panGestureRecognizer) == true)
+                message.removeFromSuperview()
+            }
+        }
+        #endif
+    }
+
+    @MainActor
+    func testMessageSurfaceUsesAnOpaqueBackgroundWhenTransparencyIsReduced() {
+        let surface = MessageSurfaceView(cornerRadius: 20, fallbackEffect: UIBlurEffect(style: .systemThickMaterial))
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            surface.updateMaterial(reduceTransparency: true)
+            XCTAssertNil(surface.effect)
+            XCTAssertEqual(surface.backgroundColor, .secondarySystemBackground)
+            surface.updateMaterial(reduceTransparency: false)
+            XCTAssertTrue(surface.effect is UIGlassEffect)
+            XCTAssertEqual(surface.backgroundColor, .clear)
+            return
+        }
+        #endif
+        XCTAssertTrue(surface.effect is UIBlurEffect)
+    }
 }
