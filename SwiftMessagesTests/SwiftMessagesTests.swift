@@ -101,4 +101,70 @@ class SwiftMessagesTests: XCTestCase {
         #endif
         XCTAssertTrue(surface.effect is UIBlurEffect)
     }
+
+    @MainActor
+    func testGlassToastRequiresOptInAndActualGlass() {
+        let message = UIView()
+        let surface = MessageSurfaceView(fallbackEffect: UIBlurEffect(style: .light))
+        let animation = TopBottomAnimation(style: .top)
+        func context(interactive: Bool = false) -> AnimationContext {
+            AnimationContext(messageView: message, containerView: UIView(),
+                             safeZoneConflicts: [], interactiveHide: interactive)
+        }
+        surface.updateMaterial(reduceTransparency: false)
+        animation.toastSurface = surface
+        XCTAssertNil(animation.glassSurface(in: context()))
+        message.addSubview(surface)
+        XCTAssertNil(animation.glassSurface(in: context(interactive: true)))
+        animation.toastSurface = nil
+        XCTAssertNil(animation.glassSurface(in: context()))
+        animation.toastSurface = surface
+        surface.updateMaterial(reduceTransparency: true)
+        XCTAssertNil(animation.glassSurface(in: context()))
+        surface.effect = UIBlurEffect(style: .light)
+        XCTAssertNil(animation.glassSurface(in: context()))
+    }
+
+    @MainActor
+    func testGlassToastStartsOutsideEitherEdgeAndRestoresSurface() {
+        for style in [TopBottomAnimationStyle.top, .bottom] {
+            for height: CGFloat in [44, 160] {
+                let container = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 600))
+                let message = UIView()
+                message.heightAnchor.constraint(equalToConstant: height).isActive = true
+                let surface = MessageSurfaceView()
+                surface.frame = CGRect(x: 80, y: 0, width: 160, height: height)
+                surface.updateMaterial(reduceTransparency: false)
+                message.addSubview(surface)
+                let animation = TopBottomAnimation(style: style)
+                animation.toastSurface = surface
+                let context = AnimationContext(messageView: message, containerView: container,
+                                               safeZoneConflicts: [], interactiveHide: false)
+                animation.install(context: context)
+                if MessageSurfaceView.supportsLiquidGlass && !UIAccessibility.isReduceMotionEnabled {
+                    XCTAssertEqual(message.transform.ty, (style == .top ? -1 : 1) * max(100, height * 1.08), accuracy: 0.001)
+                    XCTAssertEqual(surface.transform, CGAffineTransform(scaleX: 0.25, y: 1.16))
+                } else {
+                    XCTAssertEqual(abs(message.transform.ty), height)
+                    XCTAssertTrue(surface.transform.isIdentity)
+                }
+                let shown = expectation(description: "Entry finished")
+                animation.showAnimation { _ in shown.fulfill() }
+                wait(for: [shown], timeout: 3)
+                XCTAssertTrue(message.transform.isIdentity)
+                XCTAssertTrue(surface.transform.isIdentity)
+
+                let hidden = expectation(description: "Exit finished")
+                animation.hide(context: context) { _ in hidden.fulfill() }
+                if animation.glassSurface(in: context) != nil {
+                    XCTAssertEqual(surface.transform, CGAffineTransform(scaleX: 0.50, y: 1.12))
+                    XCTAssertEqual(message.transform.ty, (style == .top ? -1 : 1) * max(100, height * 1.08), accuracy: 0.001)
+                }
+                wait(for: [hidden], timeout: 3)
+                XCTAssertTrue(surface.transform.isIdentity)
+                XCTAssertEqual(surface.alpha, 1)
+                XCTAssertEqual(message.alpha, 1)
+            }
+        }
+    }
 }

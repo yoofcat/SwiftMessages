@@ -21,6 +21,28 @@ public class TopBottomAnimation: NSObject, Animator {
 
     public var springDamping: CGFloat = 0.8
 
+    /// Opt in to edge deformation for a noninteractive toast. The surface must
+    /// be an untransformed child of the message. Classic materials keep sliding.
+    public weak var toastSurface: MessageSurfaceView?
+
+    func glassSurface(in context: AnimationContext) -> MessageSurfaceView? {
+        #if compiler(>=6.2) && !os(visionOS)
+        if #available(iOS 26.0, *),
+           !context.interactiveHide, !UIAccessibility.isReduceMotionEnabled,
+           let surface = toastSurface, surface.superview === context.messageView,
+           surface.effect is UIGlassEffect {
+            return surface
+        }
+        #endif
+        return nil
+    }
+
+    // Keep tall multiline toasts outside the edge even when stretched.
+    private func toastOffset(in view: UIView, surface: UIView) -> CGAffineTransform {
+        let distance = max(100, view.bounds.height + surface.bounds.height * 0.08)
+        return CGAffineTransform(translationX: 0, y: style == .top ? -distance : distance)
+    }
+
     public var closeSpeedThreshold: CGFloat = 750.0;
 
     public var closePercentThreshold: CGFloat = 0.33;
@@ -56,7 +78,14 @@ public class TopBottomAnimation: NSObject, Animator {
         NotificationCenter.default.removeObserver(self)
         let view = context.messageView
         self.context = context
-        UIView.animate(withDuration: hideDuration, delay: 0, options: [.beginFromCurrentState, .curveEaseIn], animations: {
+        let surface = hideDuration > 0 ? glassSurface(in: context) : nil
+        let duration = surface == nil ? hideDuration : 0.30
+        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .curveEaseIn], animations: {
+            if let surface = surface {
+                view.transform = self.toastOffset(in: view, surface: surface)
+                surface.transform = CGAffineTransform(scaleX: 0.50, y: 1.12)
+                return
+            }
             switch self.style {
             case .top:
                 view.transform = CGAffineTransform(translationX: 0, y: -view.frame.height)
@@ -64,12 +93,8 @@ public class TopBottomAnimation: NSObject, Animator {
                 view.transform = CGAffineTransform(translationX: 0, y: view.frame.maxY + view.frame.height)
             }
         }, completion: { completed in
-            #if SWIFTMESSAGES_APP_EXTENSIONS
-            completion(completed)
-            #else
-            // Fix #131 by always completing if application isn't active.
-            completion(completed || UIApplication.shared.applicationState != .active)
-            #endif
+            surface?.transform = .identity
+            self.finish(completed, completion: completion)
         })
     }
 
@@ -96,13 +121,6 @@ public class TopBottomAnimation: NSObject, Animator {
         container.layoutIfNeeded()
         adjustMargins()
         container.layoutIfNeeded()
-        let animationDistance = view.frame.height
-        switch style {
-        case .top:
-            view.transform = CGAffineTransform(translationX: 0, y: -animationDistance)
-        case .bottom:
-            view.transform = CGAffineTransform(translationX: 0, y: animationDistance)
-        }
         if context.interactiveHide {
             if let view = view as? BackgroundViewable {
                 view.backgroundView.addGestureRecognizer(panGestureRecognizer)
@@ -119,6 +137,18 @@ public class TopBottomAnimation: NSObject, Animator {
             case .bottom:
                 cornerRoundingView.roundedCorners = [.topLeft, .topRight]
             }
+        }
+        if showDuration > 0, let surface = glassSurface(in: context) {
+            view.transform = toastOffset(in: view, surface: surface)
+            surface.transform = CGAffineTransform(scaleX: 0.25, y: 1.16)
+            return
+        }
+        let animationDistance = view.frame.height
+        switch style {
+        case .top:
+            view.transform = CGAffineTransform(translationX: 0, y: -animationDistance)
+        case .bottom:
+            view.transform = CGAffineTransform(translationX: 0, y: animationDistance)
         }
     }
 
@@ -142,6 +172,21 @@ public class TopBottomAnimation: NSObject, Animator {
             completion(false)
             return
         }
+        if showDuration > 0, let context = context, let surface = glassSurface(in: context) {
+            let options: UIView.AnimationOptions = [.beginFromCurrentState, .allowUserInteraction]
+            UIView.animate(withDuration: 0.40, delay: 0, usingSpringWithDamping: 0.70,
+                           initialSpringVelocity: 0, options: options) {
+                view.transform = .identity
+            }
+            // Start the display timer only after the longer spring settles.
+            UIView.animate(withDuration: 0.50, delay: 0, usingSpringWithDamping: 0.70,
+                           initialSpringVelocity: 0, options: options, animations: {
+                surface.transform = .identity
+            }, completion: { completed in
+                self.finish(completed, completion: completion)
+            })
+            return
+        }
         let animationDistance = abs(view.transform.ty)
         // Cap the initial velocity at zero because the bounceOffset may not be great
         // enough to allow for greater bounce induced by a quick panning motion.
@@ -149,13 +194,17 @@ public class TopBottomAnimation: NSObject, Animator {
         UIView.animate(withDuration: showDuration, delay: 0.0, usingSpringWithDamping: springDamping, initialSpringVelocity: initialSpringVelocity, options: [.beginFromCurrentState, .curveLinear, .allowUserInteraction], animations: {
             view.transform = .identity
         }, completion: { completed in
-            // Fix #131 by always completing if application isn't active.
-            #if SWIFTMESSAGES_APP_EXTENSIONS
-            completion(completed)
-            #else
-            completion(completed || UIApplication.shared.applicationState != .active)
-            #endif
+            self.finish(completed, completion: completion)
         })
+    }
+
+    private func finish(_ completed: Bool, completion: AnimationCompletion) {
+        #if SWIFTMESSAGES_APP_EXTENSIONS
+        completion(completed)
+        #else
+        // Fix #131 by always completing if application isn't active.
+        completion(completed || UIApplication.shared.applicationState != .active)
+        #endif
     }
 
     fileprivate var bounceOffset: CGFloat = 5
