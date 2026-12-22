@@ -516,6 +516,7 @@ The suggested method for starting with `MessageView` as a base and __adding new 
 
 [`Animator`](./SwiftMessages/Animator.swift) is the protocol that SwiftMessages uses for presentation and dismissal animations. Custom animations can be done through the `SwiftMessages.PresentationStyle.custom(animator:)`. Some related components:
 * [`TopBottomAnimation`](./SwiftMessages/TopBottomAnimation.swift) is a sliding implementation of `Animator` used internally by `.top` and `.bottom` presentation styles. It provides some customization options.
+  For noninteractive toasts, set `animator.toastSurface` to a direct `MessageSurfaceView` child of your message. With active Liquid Glass the toast travels at least 100 pt, stretches on entry (0.50 s total), and contracts on exit (0.30 s). Set the corresponding duration to zero to disable that phase. Without glass the existing slide timings apply.
 * [`PhysicsAnimation`](./SwiftMessages/PhysicsAnimation.swift) is a scaling + opacity implementation of `Animator` used internally by the `.center` presentation style. It provides a fun physics-based dismissal gesture and provides customization options including `.top` and `.bottom` placement.
 * [`PhysicsPanHandler`](./SwiftMessages/PhysicsPanHandler.swift) provides the physics-based dismissal gesture for `PhysicsAnimation` and can be incorporated into other `Animator` implementations.
 
