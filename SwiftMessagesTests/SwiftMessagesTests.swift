@@ -148,12 +148,19 @@ class SwiftMessagesTests: XCTestCase {
                     XCTAssertEqual(abs(message.transform.ty), height)
                     XCTAssertTrue(surface.transform.isIdentity)
                 }
-                UIView.performWithoutAnimation {
-                    animation.showAnimation { _ in }
-                    XCTAssertTrue(message.transform.isIdentity)
-                    XCTAssertTrue(surface.transform.isIdentity)
-                    animation.hide(context: context) { _ in }
+                let shown = expectation(description: "Entry finished")
+                animation.showAnimation { _ in shown.fulfill() }
+                wait(for: [shown], timeout: 3)
+                XCTAssertTrue(message.transform.isIdentity)
+                XCTAssertTrue(surface.transform.isIdentity)
+
+                let hidden = expectation(description: "Exit finished")
+                animation.hide(context: context) { _ in hidden.fulfill() }
+                if animation.glassSurface(in: context) != nil {
+                    XCTAssertEqual(surface.transform, CGAffineTransform(scaleX: 0.50, y: 1.12))
+                    XCTAssertEqual(message.transform.ty, (style == .top ? -1 : 1) * max(100, height * 1.08), accuracy: 0.001)
                 }
+                wait(for: [hidden], timeout: 3)
                 XCTAssertTrue(surface.transform.isIdentity)
                 XCTAssertEqual(surface.alpha, 1)
                 XCTAssertEqual(message.alpha, 1)
