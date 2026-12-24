@@ -78,14 +78,11 @@ public class TopBottomAnimation: NSObject, Animator {
         NotificationCenter.default.removeObserver(self)
         let view = context.messageView
         self.context = context
-        let surface = hideDuration > 0 ? glassSurface(in: context) : nil
-        let duration = surface == nil ? hideDuration : 0.30
-        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .curveEaseIn], animations: {
-            if let surface = surface {
-                view.transform = self.toastOffset(in: view, surface: surface)
-                surface.transform = CGAffineTransform(scaleX: 0.50, y: 1.12)
-                return
-            }
+        if hideDuration > 0, let surface = glassSurface(in: context) {
+            dematerialize(surface, completion: completion)
+            return
+        }
+        UIView.animate(withDuration: hideDuration, delay: 0, options: [.beginFromCurrentState, .curveEaseIn], animations: {
             switch self.style {
             case .top:
                 view.transform = CGAffineTransform(translationX: 0, y: -view.frame.height)
@@ -93,7 +90,30 @@ public class TopBottomAnimation: NSObject, Animator {
                 view.transform = CGAffineTransform(translationX: 0, y: view.frame.maxY + view.frame.height)
             }
         }, completion: { completed in
-            surface?.transform = .identity
+            self.finish(completed, completion: completion)
+        })
+    }
+
+    private func dematerialize(_ surface: MessageSurfaceView, completion: @escaping AnimationCompletion) {
+        let duration: TimeInterval = 0.30
+        let effect = surface.effect
+        let content = surface.contentView.subviews.map { ($0, $0.alpha) }
+
+        // Let UIKit retire the glass through its effect. Only fade the foreground,
+        // finishing slightly earlier so text never lingers without its backing.
+        UIView.animate(withDuration: duration * 0.65, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            for (view, _) in content { view.alpha = 0 }
+        }
+        UIView.animate(withDuration: duration, animations: {
+            surface.effect = nil
+        }, completion: { completed in
+            UIView.performWithoutAnimation {
+                // A material refresh during dismissal takes precedence over the old effect.
+                if surface.effect == nil && !UIAccessibility.isReduceTransparencyEnabled {
+                    surface.effect = effect
+                }
+                for (view, alpha) in content { view.alpha = alpha }
+            }
             self.finish(completed, completion: completion)
         })
     }
