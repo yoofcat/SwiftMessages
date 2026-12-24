@@ -135,6 +135,9 @@ class SwiftMessagesTests: XCTestCase {
                 let surface = MessageSurfaceView()
                 surface.frame = CGRect(x: 80, y: 0, width: 160, height: height)
                 surface.updateMaterial(reduceTransparency: false)
+                let label = UILabel()
+                label.alpha = 0.75
+                surface.contentView.addSubview(label)
                 message.addSubview(surface)
                 let animation = TopBottomAnimation(style: style)
                 animation.toastSurface = surface
@@ -154,17 +157,46 @@ class SwiftMessagesTests: XCTestCase {
                 XCTAssertTrue(message.transform.isIdentity)
                 XCTAssertTrue(surface.transform.isIdentity)
 
+                let usesGlass = animation.glassSurface(in: context) != nil
                 let hidden = expectation(description: "Exit finished")
                 animation.hide(context: context) { _ in hidden.fulfill() }
-                if animation.glassSurface(in: context) != nil {
-                    XCTAssertEqual(surface.transform, CGAffineTransform(scaleX: 0.50, y: 1.12))
-                    XCTAssertEqual(message.transform.ty, (style == .top ? -1 : 1) * max(100, height * 1.08), accuracy: 0.001)
+                if usesGlass {
+                    XCTAssertNil(surface.effect)
+                    XCTAssertEqual(label.alpha, 0)
+                    XCTAssertTrue(message.transform.isIdentity)
+                    XCTAssertTrue(surface.transform.isIdentity)
+                    XCTAssertEqual(surface.alpha, 1)
+                    XCTAssertEqual(message.alpha, 1)
                 }
                 wait(for: [hidden], timeout: 3)
+                XCTAssertEqual(label.alpha, 0.75)
+                if usesGlass && !UIAccessibility.isReduceTransparencyEnabled {
+                    XCTAssertNotNil(animation.glassSurface(in: context))
+                }
                 XCTAssertTrue(surface.transform.isIdentity)
                 XCTAssertEqual(surface.alpha, 1)
                 XCTAssertEqual(message.alpha, 1)
             }
         }
+    }
+
+    @MainActor
+    func testOpaqueToastStillSlidesOffscreen() {
+        let message = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 44))
+        let surface = MessageSurfaceView()
+        surface.updateMaterial(reduceTransparency: true)
+        let label = UILabel()
+        surface.contentView.addSubview(label)
+        message.addSubview(surface)
+        let animation = TopBottomAnimation(style: .top)
+        animation.toastSurface = surface
+        let context = AnimationContext(messageView: message, containerView: UIView(),
+                                       safeZoneConflicts: [], interactiveHide: false)
+        let hidden = expectation(description: "Slide finished")
+        animation.hide(context: context) { _ in hidden.fulfill() }
+        XCTAssertEqual(message.transform.ty, -44)
+        XCTAssertEqual(label.alpha, 1)
+        wait(for: [hidden], timeout: 3)
+        XCTAssertNil(surface.effect)
     }
 }
